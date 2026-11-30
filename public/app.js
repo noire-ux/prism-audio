@@ -217,17 +217,18 @@
       const T = parseFloat(el('mcSpeed').value), st = parseInt(el('mcPitch').value, 10), keep = el('mcPreserve').checked;
       const eff = keep ? T : T * Math.pow(2, st / 12);   // tanpa "pertahankan pitch": tempo ikut pitch
       el('upSpeed').value = (Math.round(eff * 100) / 100); el('upKeep').checked = keep;
+      const [t0, t1] = trimSec(); up.dur1x = Math.round((t1 - t0) * 100) / 100;   // durasi ASLI (1x) = bagian yang dipotong, persis
       if (keep && st !== 0) toast('Perhatian: pitch ' + st + ' st tidak dipulihkan di Music System. Gunakan pitch 0.');
       toast('MP3 ' + fit.kbps + ' kbps' + (fit.mono ? ' (mono)' : '') + ' • ' + fmtSize(fit.blob.size));
     } catch (e) { progress(null); setMsg(el('mcMsg'), e.message, 'err'); } finally { btn.disabled = false; }
   });
 
   /* ---------- UPLOADER ---------- */
-  const up = { blob: null, name: '', ext: '' };
+  const up = { blob: null, name: '', ext: '', dur1x: null };
   bindDrop(el('upDrop'), el('upFile'), (f, n) => setUploadFile(f, n));
 
   function setUploadFile(blob, name) {
-    up.blob = blob; up.name = name; up.ext = extOf(name, blob.type);
+    up.blob = blob; up.name = name; up.ext = extOf(name, blob.type); up.dur1x = null;
     el('upSpeed').value = 1; el('upKeep').checked = true;   // file baru = speed normal (Music Control mengisi ulang bila perlu)
     el('upName').textContent = name; el('upInfo').textContent = fmtSize(blob.size) + ' • ' + (up.ext || blob.type || '?');
     swapUrl(el('upAudio'), blob); el('upFileCard').hidden = false;
@@ -265,7 +266,9 @@
   const clean = (t) => String(t || '').replace(/[|\r\n\t]/g, ' ').trim();
   function listLine(e) {
     const sp = Math.round((e.speed || 1) * 100) / 100;
-    return [clean(e.title), clean(e.artist), e.asset, sp + 'x', e.keep ? 'tetap' : 'ikut'].join(' | ');
+    const cols = [clean(e.title), clean(e.artist), e.asset, sp + 'x', e.keep ? 'tetap' : 'ikut'];
+    if (e.dur > 0) { const s = Math.round(e.dur); cols.push('', Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')); }   // kolom cover kosong, lalu durasi 1x (m:ss)
+    return cols.join(' | ');
   }
   function renderList() {
     el('upList').value = upList.map(listLine).join('\n');
@@ -282,13 +285,14 @@
     const id = (prompt('Asset ID lagu (angka):') || '').replace(/\D/g, ''); if (!id) return;
     const title = prompt('Judul (boleh kosong):') || '';
     const sp = parseFloat(prompt('Speed yang dipakai di file itu (1 = tidak diubah):', '1')) || 1;
-    addToList({ asset: id, title, artist: el('upArtist').value, speed: Math.min(2, Math.max(0.25, sp)), keep: true });
+    const dm = (prompt('Durasi ASLI lagu di 1x, format m:ss (mis. 2:45). Boleh kosong = dideteksi otomatis:', '') || '').trim().match(/^(\d+):(\d{1,2})$/);
+    addToList({ asset: id, title, artist: el('upArtist').value, speed: Math.min(2, Math.max(0.25, sp)), keep: true, dur: dm ? (+dm[1]) * 60 + (+dm[2]) : 0 });
   });
   renderList();
 
   let poll = { op: null, timer: null, tries: 0 };
   function showAsset(id) {
-    addToList({ asset: id, title: el('upTitle').value, artist: el('upArtist').value, speed: Math.min(2, Math.max(0.25, parseFloat(el('upSpeed').value) || 1)), keep: el('upKeep').checked });
+    addToList({ asset: id, title: el('upTitle').value, artist: el('upArtist').value, speed: Math.min(2, Math.max(0.25, parseFloat(el('upSpeed').value) || 1)), keep: el('upKeep').checked, dur: up.dur1x || 0 });
     el('upIdBox').hidden = false; el('upAssetId').textContent = id; el('upAssetUrl').textContent = 'rbxassetid://' + id; el('upCheck').hidden = true;
     setMsg(el('upStatus'), 'Berhasil diupload. Audio kamu sudah punya Asset ID.', 'ok');
   }
